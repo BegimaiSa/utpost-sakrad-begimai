@@ -1,6 +1,6 @@
 # Säkerhet – Utpost
 
-*Mall (M8). Byt ut exempelraderna mot era egna fynd. Minst tre rader ska ha ett riktigt fynd, en fix i en PR och ett test som var rött före fixen. "Gäller inte oss, för …" är också ett svar – men bara om det är sant. Listan följer OWASP Top 10 (2025).*
+_Mall (M8). Byt ut exempelraderna mot era egna fynd. Minst tre rader ska ha ett riktigt fynd, en fix i en PR och ett test som var rött före fixen. "Gäller inte oss, för …" är också ett svar – men bara om det är sant. Listan följer OWASP Top 10 (2025)._
 
 **Datum:** ______
 **Hotbilden i en mening:** ______ (vad är värt att skydda i Utpost, och vem är angriparen? Användarnas turer och bilder, redaktionens guider, och – när vi lanserar – kontona. Angriparen är oftast ett skript, inte en person.)
@@ -13,18 +13,17 @@
 
 ## OWASP Top 10 – genomgång
 
-| # | Risk | Gäller oss? | Vad vi hittade (fil, endpoint) | Vad vi gjorde (PR) | Kontroll (testet som var rött före fixen, eller curl) |
-|---|---|---|---|---|---|
-| A01 | Broken Access Control | | | | |
-| A02 | Security Misconfiguration | | | | |
-| A03 | Software Supply Chain Failures | | | | |
-| A04 | Cryptographic Failures | | | | |
-| A05 | Injection | | | | |
-| A06 | Insecure Design | | | | |
-| A07 | Authentication Failures | | | | |
-| A08 | Software or Data Integrity Failures | | | | |
-| A09 | Security Logging & Alerting Failures | | | | |
-| A10 | Mishandling of Exceptional Conditions | | | | |
+| #   | Risk                                  | Gäller oss? | Vad vi hittade (fil, endpoint)                                                                                                    | Vad vi gjorde (PR)                                                                                                                       | Kontroll (testet som var rött före fixen, eller curl)                                                                                                                                                                                                                                           |
+| --- | ------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01 | Broken Access Control                 | Ja          | `PUT /api/guides/:id` (api/src/routes/guides.ts) krävde varken token, roll eller giltig body – vem som helst kunde ändra en guide | PR #1 (https://github.com/BegimaiSa/utpost-sakrad-begimai/pull/1): `requireUser`, `requireRole('editor')`, `validate(guideUpdateSchema)` | Tester: "PUT /api/guides/:id utan token ger 401", "en medlem får inte ändra guider (403) – bara rollen editor", "en redaktör kan ändra – och får en validerad guide tillbaka". Röd: https://github.com/BegimaiSa/utpost-sakrad-begimai/actions/runs/49138539631/job/151157845915 · Grön: ______ |
+| A02 | Security Misconfiguration             | Ja          | `app.use(cors())` i api/src/app.js gav `Access-Control-Allow-Origin: *` – vilken sajt som helst fick läsa API:ets svar            | PR #1: cors bort (paketet avinstallerat), browsern når API:et från samma origin via nginx/Vites proxy                                    | Test: "API:et skickar ingen Access-Control-Allow-Origin – ingen annan sajt får läsa svaren" (fick `*` i stället för `null`). Röd: https://github.com/BegimaiSa/utpost-sakrad-begimai/actions/runs/49138539631/job/151157845915 · Grön: ______                                                   |     | A03 | Software Supply Chain Failures |     |     |     |     |
+| A04 | Cryptographic Failures                |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A05 | Injection                             |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A06 | Insecure Design                       |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A07 | Authentication Failures               |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A08 | Software or Data Integrity Failures   |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A09 | Security Logging & Alerting Failures  |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
+| A10 | Mishandling of Exceptional Conditions |             |                                                                                                                                   |                                                                                                                                          |                                                                                                                                                                                                                                                                                                 |
 
 ## Validering av indata
 
@@ -36,7 +35,7 @@ ______ (`curl -I` mot staging – CSP och de andra säkerhetsheadrarna. Kommer i
 
 ## Skanning i pipelinen
 
-______ (vilka verktyg kör i jobbet *Säkerhet*, vad hittar var och en, och vad gör jobbet rött. Kommer i fredagens labb.)
+______ (vilka verktyg kör i jobbet _Säkerhet_, vad hittar var och en, och vad gör jobbet rött. Kommer i fredagens labb.)
 
 ## Kända brister (medvetet kvar)
 
