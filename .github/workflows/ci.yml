@@ -84,7 +84,7 @@ jobs:
       - run: npm run migrate:logs # mätpunkterna till Mongo – testet för Tour.logs kräver det
       - run: npm run test:api
 
-    # M8: säkerhetsskanning. Tre verktyg, tre frågor, i den ordning de blir dyrare:
+  # M8: säkerhetsskanning. Tre verktyg, tre frågor, i den ordning de blir dyrare:
   #   npm audit – har våra beroenden kända sårbarheter? (SCA, sekunder)
   #   Trivy     – samma fråga ur en annan databas, plus hemligheter i repot och misstag i Dockerfiles (sekunder),
   #               och sedan hela api-imagen: Alpine-paketen och Node, inte bara våra npm-paket
@@ -108,13 +108,26 @@ jobs:
       # Trivy mot repot: package-lock.json (sårbarheter), alla filer (hemligheter – nycklar, tokens,
       # anslutningssträngar som råkat committas) och Dockerfiles (misconfig: root-användare, saknad HEALTHCHECK …).
       # .trivyignore listar de fynd vi medvetet låter vara, med motivering.
-
       - name: Repot – Trivy (beroenden, hemligheter, Dockerfiles)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+
+      # Hela appen startas som i compose – det är den ZAP ska anropa, och api-imagen som Trivy ska skanna.
+      - name: Bygg imagerna och starta appen (compose)
+        run: docker compose up -d --build --wait
+
+      - name: "Imagen – Trivy (api-imagen: Alpine-paket, Node, npm-paket)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: utpost-api
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
@@ -139,20 +152,6 @@ jobs:
       - name: Loggar från appen (bara om något gick fel)
         if: failure()
         run: docker compose logs --tail 50 api client
-
-      # Hela appen startas som i compose – det är den ZAP ska anropa, och api-imagen som Trivy ska skanna.
-      - name: Bygg imagerna och starta appen (compose)
-        run: docker compose up -d --build --wait
-
-      - name: "Imagen – Trivy (api-imagen: Alpine-paket, Node, npm-paket)"
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: image
-          image-ref: utpost-api
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          trivyignores: .trivyignore
 
   build:
     name: Bygg
