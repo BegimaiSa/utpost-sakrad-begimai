@@ -27,3 +27,6 @@ COPY --from=build /app/client/dist /usr/share/nginx/html
 
 EXPOSE 80
 # nginx-imagen har redan ett CMD som startar servern.
+
+# M8: säkerhetsheadrarna, inkluderade av varje location i mallen ovan.
+COPY client/security-headers.conf /etc/nginx/security-headers.conf
