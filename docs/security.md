@@ -36,7 +36,12 @@ ______ (`curl -I` mot staging – CSP och de andra säkerhetsheadrarna. Kommer i
 
 ## Skanning i pipelinen
 
-______ (vilka verktyg kör i jobbet _Säkerhet_, vad hittar var och en, och vad gör jobbet rött. Kommer i fredagens labb.)
+Jobbet _Säkerhet_ kör på varje PR, parallellt med Kvalitet:
+
+- **npm audit** (`--omit=dev --audit-level=high`): kända sårbarheter i produktionsberoendena. Rött första gången: 9 st, värst mongodb och proxy-addr (critical). Lagat med `npm audit fix`, drizzle-orm 0.45 och mongodb 7.
+- **Trivy på repot** (vuln, secret, misconfig): röd på DS-0002 i båda Dockerfilerna, inga hemligheter. Röd körning: https://github.com/BegimaiSa/utpost-sakrad-begimai/actions/runs/49392326186/job/152019584357
+- **Trivy på api-imagen**: hittar sårbarheter i Alpine-paket och i npm som följer med basimagen – npm är borttaget ur imagen.
+- **ZAP baseline**: ______ (steg 4) (vilka verktyg kör i jobbet _Säkerhet_, vad hittar var och en, och vad gör jobbet rött. Kommer i fredagens labb.)
 
 ## Kända brister (medvetet kvar)
 
