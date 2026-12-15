@@ -58,7 +58,7 @@ npm run dev:client                    # Vue-klienten på :3001 med hot reload, /
 
 ## Konfiguration och hemligheter (M6)
 
-Allt som skiljer en miljö från en annan kommer från miljövariabler – se `.env.example`. Koden har standardvärden för lokal utveckling, compose sätter sina, och i molnet sätts de i plattformen. Hemligheter (`JWT_SECRET`, databasadresserna med lösenord) ligger i plattformens *secrets* och refereras från variablerna – de finns inte i någon fil som committas. `client`-imagen läser `API_UPSTREAM` när den startar (nginx-mallen `client/nginx.conf.template`), så samma image fungerar i compose (`api:4000`) och i Azure (`localhost:4000`).
+Allt som skiljer en miljö från en annan kommer från miljövariabler – se `.env.example`. Koden har standardvärden för lokal utveckling, compose sätter sina, och i molnet sätts de i plattformen. Hemligheter (`JWT_SECRET`, databasadresserna med lösenord) ligger i plattformens _secrets_ och refereras från variablerna – de finns inte i någon fil som committas. `client`-imagen läser `API_UPSTREAM` när den startar (nginx-mallen `client/nginx.conf.template`), så samma image fungerar i compose (`api:4000`) och i Azure (`localhost:4000`).
 
 `/api/health` svarar med `sha` – commiten imagen byggdes från (`GIT_SHA`, satt av pipelinen). Så vet man vilken version som kör, och det är så deploysteget vet att molnet har bytt.
 
@@ -82,7 +82,7 @@ I Azure: `infra/azure/skapa-funktion.sh` skapar function-appen (Flex Consumption
 
 ## Säkrad (M8)
 
-Skuld 9 var *öppna endpoints, ingen validering av indata, strängkonkatenerade queries* – och, visade det sig, lösenord i klartext som API:et skickade tillbaka till klienten. Det här är vad som gäller nu:
+Skuld 9 var _öppna endpoints, ingen validering av indata, strängkonkatenerade queries_ – och, visade det sig, lösenord i klartext som API:et skickade tillbaka till klienten. Det här är vad som gäller nu:
 
 - **Inloggning:** `POST /api/auth/login` svarar med en JWT (1 h, HS256) och den publika användaren – aldrig raden. Lösenorden lagras som scrypt-hash (`api/src/lib/password.js`). Seedade konton: `redaktor@utpost.se` (rollen editor) och `medlem@utpost.se` (member), lösenord `hemligt123` för alla. Fel e-post och fel lösenord ger samma svar.
 - **Skyddade routes:** `requireUser` (401 utan giltig token) på allt som skriver – `POST /api/tours`, `DELETE /api/tours/:id`, `POST /api/photos` – och ägarkontroll mot raden i databasen (403 på någon annans tur). `requireRole('editor')` finns för redaktionens routes. Kontrollen sitter i API:et; klientens route guard (`/turer/:id/bild`) är bara UX.
@@ -94,13 +94,15 @@ Skuld 9 var *öppna endpoints, ingen validering av indata, strängkonkatenerade 
 
 Checklistan: `docs/security.md`.
 
+**Säkerhetsskanning i pipelinen (fredagens labb, M8):** jobbet _Säkerhet_ i `ci.yml` kör på varje PR: `npm audit` (beroenden med kända sårbarheter), Trivy mot repot (beroenden, hemligheter, Dockerfiles) och mot api-imagen, och ZAP baseline mot den körande appen (saknade säkerhetsheaders, läckt serverinfo). `security-headers.conf` sätter CSP och de andra headrarna i varje nginx-location; `.trivyignore` och `.zap/rules.tsv` säger vad som är ett stopp och vad som är ett medvetet undantag. API:et har ingen CORS längre – browsern når det genom nginx eller Vites proxy, från samma origin.
+
 ## I molnet (M6)
 
-Staging kör i **Azure Container Apps** som en app med fyra containrar (`infra/azure/staging.yaml`). Skapa den en gång med `infra/azure/skapa-staging.sh`, ge pipelinen en identitet med `infra/azure/identitet.sh` (OIDC – inga lösenord i GitHub, bara id:n som variabler på miljön `azure-staging`); därefter deployar pipelinen vid varje merge till `main` (jobbet *Deploy → Azure staging*, se `docs/pipeline.md`): byter image till commitens sha, väntar tills `/api/health` svarar med samma sha, röktestar `/graphql`. Appen skalar till noll mellan passen: första anropet väcker den (räkna med en minut), och databaserna seedas om vid varje kallstart (`SEED_ON_START=1`). Beslutet och alternativen står i `docs/decisions/hosting.md`.
+Staging kör i **Azure Container Apps** som en app med fyra containrar (`infra/azure/staging.yaml`). Skapa den en gång med `infra/azure/skapa-staging.sh`, ge pipelinen en identitet med `infra/azure/identitet.sh` (OIDC – inga lösenord i GitHub, bara id:n som variabler på miljön `azure-staging`); därefter deployar pipelinen vid varje merge till `main` (jobbet _Deploy → Azure staging_, se `docs/pipeline.md`): byter image till commitens sha, väntar tills `/api/health` svarar med samma sha, röktestar `/graphql`. Appen skalar till noll mellan passen: första anropet väcker den (räkna med en minut), och databaserna seedas om vid varje kallstart (`SEED_ON_START=1`). Beslutet och alternativen står i `docs/decisions/hosting.md`.
 
 ## Images
 
-Pipelinen (jobbet *Image* i `.github/workflows/ci.yml`) bygger `api` och `client` på varje PR och publicerar dem i GHCR vid merge till `main`, taggade med commitens sha:
+Pipelinen (jobbet _Image_ i `.github/workflows/ci.yml`) bygger `api` och `client` på varje PR och publicerar dem i GHCR vid merge till `main`, taggade med commitens sha:
 
     ghcr.io/<ägare>/<repo>-api:sha-1a2b3c4
     ghcr.io/<ägare>/<repo>-client:sha-1a2b3c4
@@ -109,5 +111,5 @@ Pipelinen (jobbet *Image* i `.github/workflows/ci.yml`) bygger `api` och `client
 
 Två deployjobb efter varje merge till `main`, oberoende av varandra (se `docs/pipeline.md`):
 
-- *Deploy → Azure staging* (M6): staging skapas en gång med `infra/azure/skapa-staging.sh`, och jobbet byter image till commitens sha.
-- *Deploy → Azure Functions* (M7): function-appen skapas en gång med `infra/azure/skapa-funktion.sh`, och jobbet lägger upp `functions/` (`npm ci --omit=dev` + `Azure/functions-action`) och röktestar `process-image`. Kräver variabeln `AZURE_FUNCTION_APP` på miljön `azure-staging`; samma OIDC-identitet som M6. Funktionsnyckeln ligger inte i GitHub – jobbet hämtar den och maskerar den.
+- _Deploy → Azure staging_ (M6): staging skapas en gång med `infra/azure/skapa-staging.sh`, och jobbet byter image till commitens sha.
+- _Deploy → Azure Functions_ (M7): function-appen skapas en gång med `infra/azure/skapa-funktion.sh`, och jobbet lägger upp `functions/` (`npm ci --omit=dev` + `Azure/functions-action`) och röktestar `process-image`. Kräver variabeln `AZURE_FUNCTION_APP` på miljön `azure-staging`; samma OIDC-identitet som M6. Funktionsnyckeln ligger inte i GitHub – jobbet hämtar den och maskerar den.

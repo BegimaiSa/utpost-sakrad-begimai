@@ -1,6 +1,6 @@
 # Pipeline – Utpost
 
-*Exempelifyllt facit (M1, utbyggt t.o.m. M7). Tider är från en riktig körning på mallrepot – teamen fyller i sina egna.*
+_Exempelifyllt facit (M1, utbyggt t.o.m. M8). Tider är från en riktig körning på labbrepot – teamen fyller i sina egna._
 
 ## Flödet
 
@@ -10,11 +10,13 @@ flowchart LR
   PR --> Q[Kvalitet<br/>npm ci · lint · format:check · typecheck · test]
   PR --> BU[Bygg<br/>npm ci · build → artefakt]
   PR --> I[Integration<br/>postgres + mongo som services · seed · migrate:logs · test:api]
+  PR --> SEC[Säkerhet<br/>npm audit · Trivy repo + image · compose up · ZAP baseline]
   Q --> IM[Image<br/>bygger api + client · publicerar i GHCR på main]
   BU --> IM
   Q --> S{status checks<br/>gröna?}
   BU --> S
   I --> S
+  SEC --> S
   IM --> S
   S -->|ja| M[merge – knappen är grön]
   S -->|nej| F[fixa, pusha igen<br/>körningen startar om]
@@ -27,41 +29,46 @@ flowchart LR
 
 ## Vad som körs, och varför
 
-| Steg | Kommando | Fångar | Tar |
-|---|---|---|---|
-| Lint | `npm run lint` (ESLint på `client/`) | oanvända variabler, fel i Vue-templates, `no-undef` | ~4 s |
-| Format | `npm run format:check` (Prettier, bara kontroll) | filer som inte kördes genom Prettier – ändrar inget i CI, det gör man lokalt | ~2 s |
-| Test | `npm test` (`vitest run`) | ett röktest på guidevyn den här veckan (M1) – riktiga tester i M2 | ~3 s |
-| Bygg | `npm run build` (`vite build` av `client/`) | importfel, trasiga templates, allt som bara syns vid bygge | ~2 s |
-| Typkontroll (M2, M5) | `npm run typecheck` (codegen + `vue-tsc` + `tsc`) | ett fält som tagits bort ur schemat men används i en vy – kedjan schema → fråga → vy | ~10 s |
-| Integration (M5) | `npm run test:api` mot Postgres och Mongo som *services* | resolvers som inte stämmer med databasen, N+1 som kommit tillbaka, mutationer utan inloggningskrav – det klientens mockade tester aldrig ser | ~40 s inkl. start av databaserna |
-| Deploy (M6) | `az containerapp update … --image …:sha-…` ×2 (api, client – två revisioner per deploy), vänta på `sha` i `/api/health` och på sista revisionen, röktest `/graphql` | en image som inte startar, en nginx-mall som inte renderas, en app som inte kommer upp – innan någon användare ser det | ______ (bara på `main`; väcks appen från noll tillkommer ~1 min) |
-| Deploy → Azure Functions (M7) | `npm ci --omit=dev` i `functions/`, `Azure/functions-action@v1` (paketet `functions/` till function-appen), röktest: `POST /api/process-image` med nyckeln hämtad i jobbet | en funktion som inte startar i Azure, ett paket utan `node_modules`, fel app-namn – innan en uppladdning i staging får 502 | ______ (bara på `main`; röktestet är en kallstart) |
-| Image (M4) | `docker/build-push-action` på `api/Dockerfile` och `client/Dockerfile` | en Dockerfile som inte går att bygga; på `main` publiceras imagerna med `sha-`tagg | ~1,5 min |
+| Steg                          | Kommando                                                                                                                                                                           | Fångar                                                                                                                                                                                                                | Tar                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Lint                          | `npm run lint` (ESLint på `client/`)                                                                                                                                               | oanvända variabler, fel i Vue-templates, `no-undef`                                                                                                                                                                   | ~4 s                                                                        |
+| Format                        | `npm run format:check` (Prettier, bara kontroll)                                                                                                                                   | filer som inte kördes genom Prettier – ändrar inget i CI, det gör man lokalt                                                                                                                                          | ~2 s                                                                        |
+| Test                          | `npm test` (`vitest run`)                                                                                                                                                          | ett röktest på guidevyn den här veckan (M1) – riktiga tester i M2                                                                                                                                                     | ~3 s                                                                        |
+| Bygg                          | `npm run build` (`vite build` av `client/`)                                                                                                                                        | importfel, trasiga templates, allt som bara syns vid bygge                                                                                                                                                            | ~2 s                                                                        |
+| Typkontroll (M2, M5)          | `npm run typecheck` (codegen + `vue-tsc` + `tsc`)                                                                                                                                  | ett fält som tagits bort ur schemat men används i en vy – kedjan schema → fråga → vy                                                                                                                                  | ~10 s                                                                       |
+| Integration (M5)              | `npm run test:api` mot Postgres och Mongo som _services_                                                                                                                           | resolvers som inte stämmer med databasen, N+1 som kommit tillbaka, mutationer utan inloggningskrav – det klientens mockade tester aldrig ser                                                                          | ~45 s inkl. start av databaserna                                            |
+| Deploy (M6)                   | `az containerapp update … --image …:sha-…` ×2 (api, client – två revisioner per deploy), vänta på `sha` i `/api/health` och på sista revisionen, röktest `/graphql`                | en image som inte startar, en nginx-mall som inte renderas, en app som inte kommer upp – innan någon användare ser det                                                                                                | hoppas över i labbrepot (ingen Azure); bara på `main`                       |
+| Deploy → Azure Functions (M7) | `npm ci --omit=dev` i `functions/`, `Azure/functions-action@v1` (paketet `functions/` till function-appen), röktest: `POST /api/process-image` med nyckeln hämtad i jobbet         | en funktion som inte startar i Azure, ett paket utan `node_modules`, fel app-namn – innan en uppladdning i staging får 502                                                                                            | hoppas över i labbrepot (ingen Azure); bara på `main`                       |
+| Säkerhet (M8)                 | `npm audit --omit=dev --audit-level=high` · Trivy `fs` (vuln, secret, misconfig) · `docker compose up --build` · Trivy `image` på `utpost-api` · ZAP baseline mot `localhost:3001` | ett beroende med känd sårbarhet (SCA), en nyckel som råkat committas, en Dockerfile som kör som root, en Alpine-sårbarhet i imagen, en saknad säkerhetsheader eller en läckt serverversion i den körande appen (DAST) | ~2 min 45 s på `main` (bygget av imagerna dominerar; ZAP spindlar en minut) |
+| Image (M4)                    | `docker/build-push-action` på `api/Dockerfile` och `client/Dockerfile`                                                                                                             | en Dockerfile som inte går att bygga; på `main` publiceras imagerna med `sha-`tagg                                                                                                                                    | ~1 min 15 s                                                                 |
 
-`npm ci` dominerar – den installerar alla workspaces (`shared`, `api`, `client`). React-klienten `web/` och dess beroenden togs bort i M6.
+`npm ci` dominerar i de snabba jobben – den installerar alla workspaces (`shared`, `api`, `client`). React-klienten `web/` och dess beroenden togs bort i M6.
 
 ## Branch protection (ruleset på `main`)
 
 - Kräver PR – ingen pushar direkt till `main`
-- Kräver status checks **Kvalitet**, **Bygg**, **Integration** och **Image** gröna innan merge
+- Kräver status checks **Kvalitet**, **Bygg**, **Integration**, **Säkerhet** och **Image** gröna innan merge
 - Kräver att branchen är uppdaterad mot `main` före merge (annars testas en kod som aldrig kommer att finnas)
 - Gäller även admins
-- *Deploy → Azure Functions* (M7) är inte heller en status check. **Två deployjobb, oberoende av varandra** – API:et läser funktionens adress ur miljön (`IMAGE_FUNCTION_URL`), så ordningen spelar ingen roll, och det ena kan vara rött utan att det andra är det.
-- *Deploy → Azure staging* är **inte** en status check: den körs efter merge, på `main`. Blir den röd är `main` ändå korrekt – det är staging som inte uppdaterades. Rätta och merga igen, eller rulla tillbaka med `az containerapp update … --image <förra sha-taggen>` (varje image i GHCR har sin sha-tagg kvar).
+- _Deploy → Azure Functions_ (M7) är inte heller en status check. **Två deployjobb, oberoende av varandra** – API:et läser funktionens adress ur miljön (`IMAGE_FUNCTION_URL`), så ordningen spelar ingen roll, och det ena kan vara rött utan att det andra är det.
+- _Deploy → Azure staging_ är **inte** en status check: den körs efter merge, på `main`. Blir den röd är `main` ändå korrekt – det är staging som inte uppdaterades. Rätta och merga igen, eller rulla tillbaka med `az containerapp update … --image <förra sha-taggen>` (varje image i GHCR har sin sha-tagg kvar).
 
 ## Vanliga fel vi sett
 
 - **Grönt lokalt, rött i CI:** `npm run lint` lokalt är samma kommando som i CI. Kör det innan du pushar. Skillnaden brukar vara en fil som inte är sparad, eller `--fix` lokalt som gömde felet.
 - **`format:check` rött:** kör `npm run format --workspace=client` och committa. CI ska aldrig ändra kod, bara säga nej.
-- **Status check heter fel i rulesetet:** namnet är jobbets `name:` (Kvalitet, Bygg, Integration, Image) – inte filnamnet.
+- **Status check heter fel i rulesetet:** namnet är jobbets `name:` (Kvalitet, Bygg, Integration, Säkerhet, Image) – inte filnamnet.
 - **Integration rött men testerna gröna lokalt:** databasen i jobbet är tom tills `npm run seed` körts, och `Tour.logs` läser Mongo – `npm run migrate:logs` måste också ha körts. Portarna är `5432`/`27017` på `localhost` i jobbet, inte `5433` som i compose.
-- **Deploy rött med *AADSTS700213 No matching federated identity record*:** subjectet stämmer inte. Felmeddelandet skriver ut det subject GitHub skickade – skapa en federerad identitet till med exakt det värdet (`az ad app federated-credential create`, nytt `name`). Jobbet måste också ha `environment: azure-staging`.
-- **Deploy rött på *Vänta tills staging kör den här committen*:** appen startar från noll (fyra containrar + seed, ~1 min) – 30 försök à 10 s brukar räcka. Står `sha` kvar på det gamla värdet efter fem minuter: revisionen startade inte. `az containerapp logs show --name utpost-staging --resource-group utpost-rg --container api --tail 50`.
+- **Deploy rött med _AADSTS700213 No matching federated identity record_:** subjectet stämmer inte. Felmeddelandet skriver ut det subject GitHub skickade – skapa en federerad identitet till med exakt det värdet (`az ad app federated-credential create`, nytt `name`). Jobbet måste också ha `environment: azure-staging`.
+- **Deploy rött på _Vänta tills staging kör den här committen_:** appen startar från noll (fyra containrar + seed, ~1 min) – 30 försök à 10 s brukar räcka. Står `sha` kvar på det gamla värdet efter fem minuter: revisionen startade inte. `az containerapp logs show --name utpost-staging --resource-group utpost-rg --container api --tail 50`.
 - **Deploy rött på röktestet men väntan grön:** `/api/health` svarar genom nginx (så `API_UPSTREAM` är rätt), men GraphQL ger ingen data – databasen är tom (`SEED_ON_START` saknas eller seeden misslyckades: `az containerapp logs show … --container api`). Är det väntan som är röd med `502`/inget svar är det nginx som inte når api: `API_UPSTREAM` ska vara `localhost:4000` i Azure.
-- **Deploy rött på *revision already exists*:** jobbet kördes om (Re-run) och revisionssuffixet `sha-<7>` är redan använt. Suffixet är commitens sha, så vägen framåt är en ny commit – inte Re-run.
+- **Deploy rött på _revision already exists_:** jobbet kördes om (Re-run) och revisionssuffixet `sha-<7>` är redan använt. Suffixet är commitens sha, så vägen framåt är en ny commit – inte Re-run.
 - Loggkommandona nedan har mallens namn (`utpost-staging`, `utpost-rg`) – byt till era.
-- **Deploy → Azure Functions rött på röktestet med *Operation timed out*:** första anropet efter en deploy är en kallstart (appen startar om från det nya paketet). `--max-time 60` brukar räcka; kör om jobbet en gång innan du letar fel. Svarar den fortfarande inte: portalen → function-appen → *Log stream*, eller *Diagnose and solve problems* → *Flex Consumption Deployment*.
-- **Röktestet ger 401:** fel eller ingen nyckel – jobbet hämtar den med `az functionapp keys list`. Står det *Fick ingen funktionsnyckel*: kontrollera `AZURE_RG` och att identiteten har Contributor på just den resursgruppen.
-- **functions-action rött med *Resource … not found* / *app-name*:** variabeln `AZURE_FUNCTION_APP` på miljön `azure-staging` saknas eller har fel namn (`gh variable list --env azure-staging`). Namnet är appens, utan `.azurewebsites.net`.
-- **Deployen grön men funktionen svarar 404 eller 500 *Cannot find module '@azure/functions'*:** paketet saknar `node_modules`. `npm ci --omit=dev` måste köras i `functions/` före functions-action, och `functions/` får inte vara en workspace i roten (då hamnar beroendena i rotens `node_modules`). Vill man låta Azure installera i stället: `remote-build: true` och inget `npm ci` – inte båda.
+- **Deploy → Azure Functions rött på röktestet med _Operation timed out_:** första anropet efter en deploy är en kallstart (appen startar om från det nya paketet). `--max-time 60` brukar räcka; kör om jobbet en gång innan du letar fel. Svarar den fortfarande inte: portalen → function-appen → _Log stream_, eller _Diagnose and solve problems_ → _Flex Consumption Deployment_.
+- **Röktestet ger 401:** fel eller ingen nyckel – jobbet hämtar den med `az functionapp keys list`. Står det _Fick ingen funktionsnyckel_: kontrollera `AZURE_RG` och att identiteten har Contributor på just den resursgruppen.
+- **functions-action rött med _Resource … not found_ / _app-name_:** variabeln `AZURE_FUNCTION_APP` på miljön `azure-staging` saknas eller har fel namn (`gh variable list --env azure-staging`). Namnet är appens, utan `.azurewebsites.net`.
+- **Deployen grön men funktionen svarar 404 eller 500 _Cannot find module '@azure/functions'_:** paketet saknar `node_modules`. `npm ci --omit=dev` måste köras i `functions/` före functions-action, och `functions/` får inte vara en workspace i roten (då hamnar beroendena i rotens `node_modules`). Vill man låta Azure installera i stället: `remote-build: true` och inget `npm ci` – inte båda.
+- **Säkerhet rött på `npm audit`:** `npm audit --omit=dev` lokalt säger vilket paket. `npm audit fix` tar det som går utan major-byte; en major (`fix available via drizzle-orm@0.45` med _(MAJOR)_) installerar ni själva och kör testerna. Hittar auditen något utan fix: skriv det under _Kända brister_ i `docs/security.md` och gå vidare – jobbet får inte stå rött i veckor för ett paket ingen kan laga.
+- **Säkerhet rött på Trivy `fs` med `DS-0002` eller en hemlighet:** Dockerfilen kör som root → `USER node` (api). nginx-imagen får undantaget i `.trivyignore` med motivering. En hemlighet i repot är aldrig ett undantag: ta bort den, rotera den (den är bränd – historiken finns kvar), committa.
+- **Säkerhet rött på ZAP:** raden i loggen säger regel-id och URL. `FAIL-NEW: 1` + `10038` = CSP saknas på den adressen – oftast en location i `nginx.conf.template` utan `include security-headers.conf`. Reglerna och vad de får göra står i `.zap/rules.tsv`. En WARN gör inte jobbet rött (`-I` i `cmd_options`) – utan den flaggan räknar actionen även varningar som fel. Rapporten (`zap-rapport`) ligger under körningens artefakter.
+- **Säkerhet rött på `compose up --wait`:** `docker compose logs api` i jobbet (steget _Loggar från appen_ skriver ut dem) – oftast samma fel som lokalt: en image som inte startar eller `SEED_ON_START` som misslyckas.
